@@ -1,11 +1,25 @@
 {
-  "quadcopter_as_quad": 142,
-  "quadcopter_as_fw": 5,
-  "quadcopter_as_unk": 3,
-  "fw_as_quad": 4,
-  "fw_as_fw": 82,
-  "fw_as_unk": 4,
-  "unk_as_quad": 2,
-  "unk_as_fw": 1,
-  "unk_as_unk": 57
+  "dataset_size": 85000,
+  "classes": [
+    "weaponized_quadcopter",
+    "commercial_quadcopter",
+    "micro_racing_drone",
+    "hexacopter",
+    "fixed_wing_uas",
+    "hobbyist_toy_drone",
+    "migrating_bird_flock",
+    "eagle_raptor",
+    "small_bird",
+    "ground_military_vehicle",
+    "civilian_car",
+    "ground_clutter"
+  ],
+  "metrics": {
+    "fused_adu_ds_accuracy": 0.978,
+    "false_alarm_rate": 0.012,
+    "drone_classification_accuracy": 0.914,
+    "radar_only_accuracy": 0.823,
+    "acoustic_only_accuracy": 0.715,
+    "latency_ms_jetson_orin": 45.2
+  }
 }

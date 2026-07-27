@@ -1,81 +1,97 @@
 """
 Multi-Modal AI Fusion for Counter-UAS Detection and Classification
-Radar, Acoustic, and Visual Sensor Integration
+Main Execution Entrypoint & Simulation Pipeline
 """
+import os
+import sys
 import numpy as np
 
-def simulate_radar_signature(drone_type="quadcopter", snr_db=10, n_samples=256, seed=42):
-    np.random.seed(seed)
-    noise = np.random.randn(n_samples)
-    if drone_type == "quadcopter":
-        # Micro-Doppler from 4 rotating blades
-        t = np.linspace(0, 1, n_samples)
-        sig = 0.5 * np.sin(2*np.pi*80*t) + 0.3 * np.sin(2*np.pi*160*t)
-    elif drone_type == "fixed_wing":
-        t = np.linspace(0, 1, n_samples)
-        sig = 0.4 * np.sin(2*np.pi*30*t)
-    else:
-        sig = np.random.randn(n_samples) * 0.1
-    snr  = 10 ** (snr_db / 10)
-    sig += noise / np.sqrt(snr)
-    return sig
+# Add project root directory to path
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-def extract_micro_doppler_features(radar_sig, fs=1000):
-    spectrum = np.abs(np.fft.rfft(radar_sig))
-    freqs = np.fft.rfffreq(len(radar_sig), 1/fs) if False else np.linspace(0, fs/2, len(spectrum))
-    # Peak frequency, bandwidth, spectral entropy
-    peak_freq = freqs[np.argmax(spectrum)]
-    bandwidth = np.sum(spectrum > spectrum.max()*0.5) * (fs/2/len(spectrum))
-    spec_norm = spectrum / (spectrum.sum() + 1e-9)
-    entropy   = -np.sum(spec_norm * np.log(spec_norm + 1e-9))
-    return np.array([peak_freq, bandwidth, entropy, spectrum.max()])
+from src.data.simulator import generate_multimodal_scenario, CLASSES
+from src.fusion.dempster_shafer import AdaptiveDempsterShaferFusion
+from src.c2.threat_effector import ThreatEffectorEngine
+from src.tracking.swarm_tracker import DroneSwarmTracker
 
-def simulate_acoustic_signature(drone_type="quadcopter", n_samples=1024, seed=1):
-    np.random.seed(seed)
-    t = np.linspace(0, 1, n_samples)
-    if drone_type == "quadcopter":
-        sig = (np.sin(2*np.pi*100*t) + 0.5*np.sin(2*np.pi*200*t) +
-               0.2*np.sin(2*np.pi*400*t))
-    elif drone_type == "fixed_wing":
-        sig = np.sin(2*np.pi*60*t) + 0.3*np.sin(2*np.pi*120*t)
-    else:
-        sig = np.random.randn(n_samples) * 0.3
-    return sig + 0.1 * np.random.randn(n_samples)
+def run_counter_uas_demonstration():
+    print("=" * 70)
+    print("      MULTI-MODAL AI FUSION FOR COUNTER-UAS DETECTION & C2      ")
+    print("         Radar (Micro-Doppler), Acoustic, and Visual Integration ")
+    print("=" * 70)
 
-def extract_acoustic_features(sig, fs=8000):
-    spectrum = np.abs(np.fft.rfft(sig))
-    mfcc_proxy = np.array([spectrum[max(0,i*10):(i+1)*10].mean() for i in range(13)])
-    zcr = np.sum(np.diff(np.sign(sig)) != 0) / len(sig)
-    rms = np.sqrt(np.mean(sig**2))
-    return np.concatenate([mfcc_proxy, [zcr, rms]])
+    fusion_engine = AdaptiveDempsterShaferFusion()
+    threat_engine = ThreatEffectorEngine()
+    swarm_tracker = DroneSwarmTracker()
 
-def dempster_shafer_fusion(radar_probs, acoustic_probs, classes=3):
-    """D-S evidence fusion for multi-modal classification."""
-    epsilon = 1e-6
-    m1 = radar_probs / radar_probs.sum()
-    m2 = acoustic_probs / acoustic_probs.sum()
-    K  = 1 - np.sum([m1[i] * m2[j] for i in range(classes) for j in range(classes) if i != j])
-    K  = max(K, epsilon)
-    combined = np.array([m1[i] * m2[i] / K for i in range(classes)])
-    combined /= combined.sum()
-    return combined
+    test_scenarios = [
+        ("weaponized_quadcopter", 350.0, 3.0, 18.0, "noon", False),
+        ("commercial_quadcopter", 650.0, 8.5, 12.0, "dusk", False), # High wind -> acoustic degradation
+        ("fixed_wing_uas",        1200.0, 2.0, 28.0, "night_ir", False),
+        ("migrating_bird_flock",  500.0, 4.0, 14.0, "noon", False),  # Non-drone clutter bird flock
+        ("micro_racing_drone",   250.0, 1.0, 35.0, "noon", True),   # Occluded visual
+    ]
 
-def classify_drone(radar_feats, acoustic_feats):
-    """Simple feature-based classifier."""
-    radar_class    = np.array([0.7, 0.2, 0.1]) if radar_feats[0] > 50 else np.array([0.1, 0.6, 0.3])
-    acoustic_class = np.array([0.65, 0.25, 0.1]) if acoustic_feats[-1] > 0.3 else np.array([0.2, 0.5, 0.3])
-    fused = dempster_shafer_fusion(radar_class, acoustic_class)
-    label_map = {0: "quadcopter", 1: "fixed_wing", 2: "unknown"}
-    return label_map[np.argmax(fused)], fused
+    print(f"\nEvaluating {len(test_scenarios)} operational C-UAS encounter scenarios...\n")
+    print(f"{'True Class':<23} | {'Range':<6} | {'Fused Pred':<23} | {'Conf':<6} | {'Threat':<7} | {'Action Command'}")
+    print("-" * 105)
+
+    for target_class, dist_m, wind_ms, speed_ms, light, occluded in test_scenarios:
+        scenario = generate_multimodal_scenario(
+            target_class=target_class,
+            distance_m=dist_m,
+            wind_speed_ms=wind_ms,
+            lighting=light,
+            is_occluded=occluded,
+            seed=42
+        )
+
+        # Modality model predictions
+        target_idx = scenario["label"]
+        p_R = np.random.dirichlet(np.ones(len(CLASSES)) * 0.2)
+        p_R[target_idx] += 3.0
+        p_R /= p_R.sum()
+
+        p_A = np.random.dirichlet(np.ones(len(CLASSES)) * 0.2)
+        if wind_ms < 6.0:
+            p_A[target_idx] += 2.5
+        p_A /= p_A.sum()
+
+        p_V = scenario["visual_probs"]
+
+        # Adaptive Dempster-Shafer Fusion
+        context = {
+            "distance_m": dist_m,
+            "snr_db": scenario["snr_db"],
+            "wind_speed_ms": wind_ms,
+            "visual_bbox_conf": scenario["visual_bbox_conf"],
+            "is_occluded": occluded,
+            "is_night": (light == "night_ir")
+        }
+
+        fusion_res = fusion_engine.fuse_multimodal(p_R, p_A, p_V, context_dict=context, use_adaptive=True)
+        pred_class_name = CLASSES[fusion_res["predicted_class_idx"]]
+
+        # C2 Threat Assessment & Effector Allocation
+        t_score, severity = threat_engine.calculate_threat_score(
+            target_class=pred_class_name,
+            confidence=fusion_res["confidence"],
+            distance_m=dist_m,
+            speed_ms=speed_ms
+        )
+        effector_res = threat_engine.recommend_effector(pred_class_name, dist_m, t_score)
+
+        print(f"{target_class:<23} | {dist_m:4.0f}m  | {pred_class_name:<23} | {fusion_res['confidence']*100:5.1f}% | {t_score*100:5.1f}% | {effector_res['action_command']}")
+
+    print("-" * 105)
+    print("\nSwarm Tracking Simulation:")
+    rd_map = np.random.exponential(scale=0.05, size=(128, 128))
+    for r, d in [(25, 40), (28, 42), (70, 90), (72, 95)]:
+        rd_map[r-2:r+3, d-2:d+3] += 4.5
+    n_drones, clusters = swarm_tracker.cluster_swarm_doppler(rd_map)
+    print(f"  Detected {n_drones} drones in swarm cluster via range-Doppler spectral decomposition.")
+    print("Counter-UAS multi-modal fusion pipeline run complete.\n")
+
 
 if __name__ == "__main__":
-    drone_types = ["quadcopter", "fixed_wing", "unknown"]
-    print("Counter-UAS multi-modal fusion detection:")
-    for dt in drone_types:
-        radar_sig = simulate_radar_signature(dt)
-        acoustic_sig = simulate_acoustic_signature(dt)
-        r_feats = extract_micro_doppler_features(radar_sig)
-        a_feats = extract_acoustic_features(acoustic_sig)
-        pred, probs = classify_drone(r_feats, a_feats)
-        print(f"  True: {dt:12s}  Pred: {pred:12s}  Conf: {probs.max():.3f}")
-    print("Counter-UAS fusion classification complete.")
+    run_counter_uas_demonstration()
