@@ -12,6 +12,9 @@ __pycache__/
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+paper.tex
+paper.pdf
+figures/
 
 # Environment & Data caches
 .DS_Store
