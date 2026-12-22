@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "Multi-Modal AI Fusion for Counter-UAS Detection & Classification"
+authors:
+  - family-names: "Boddu"
+    given-names: "Saran"
+    orcid: "https://orcid.org/0009-0006-4010-050X"
+    affiliation: "Amrita School of Artificial Intelligence, Amrita Vishwa Vidyapeetham, Coimbatore"
+  - name: "Bhavanam Rajendra Reddy"
+  - name: "B. Rajendra Reddy"
+version: "1.0.0"
+date-released: 2026-12-22
+license: CC-BY-NC-ND-4.0
+repository-code: "https://github.com/Runtime-Slayers/Multi-Modal-AI-Fusion-for-Counter-UAS-Detection"
+keywords:
+  - "multi-modal-ai-fusion-for-counter-uas-detection"
